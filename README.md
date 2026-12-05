@@ -20,7 +20,7 @@ Ni la photo ni la conversation ne passent par un service d'IA en ligne.
 Il faut Windows 10 ou 11, une carte graphique de 16 Go (le modèle et son contexte de 32k en prennent environ 13,5 ;
 en dessous, Archi marche mais lentement) et environ 15 Go de place libre (23 Go avec la boîte à outils).
 
-1. **Télécharge `Archi-1.2.zip`** sur la page [Releases](../../releases/latest). **Avant de l'extraire** : clic droit
+1. **Télécharge `Archi-1.2.1.zip`** sur la page [Releases](../../releases/latest). **Avant de l'extraire** : clic droit
    sur le ZIP › Propriétés › coche « Débloquer » › OK. Puis extrais-le (clic droit › « Extraire tout »).
    Windows SmartScreen bloque sinon `installation.bat`, parce qu'il vient d'Internet et n'est pas signé par un
    éditeur payant ; s'il affiche quand même « Windows a protégé votre ordinateur » : « Informations complémentaires »,

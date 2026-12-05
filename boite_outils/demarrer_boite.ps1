@@ -7,6 +7,10 @@ param(
     [string]$Profils = ""   # ex. "--profile,oeil,--profile,tunnel" (une seule chaine : -File ne passe pas de tableau)
 )
 $ErrorActionPreference = "Continue"
+# Juste apres l'installation de Docker Desktop, le PATH herite est l'ancien : docker compose ne trouverait pas
+# docker-credential-desktop, qui est dans le meme dossier que docker.exe.
+$binDocker = Split-Path -Parent $Docker
+if ($binDocker -and (($env:Path -split ";") -notcontains $binDocker)) { $env:Path = "$binDocker;$env:Path" }
 $ici = Split-Path -Parent $MyInvocation.MyCommand.Path
 $journal = Join-Path $ici "demarrage.txt"
 $sortie = Join-Path $ici "demarrage_sortie.txt"

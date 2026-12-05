@@ -95,10 +95,34 @@ function Suivre($processus) { if ($processus) { $aides.Add($processus.Id); Add-C
 function CerveauRepond { try { Invoke-RestMethod -Uri "$($env:ARCHI_LM_URL.TrimEnd('/'))/models" -TimeoutSec 3 | Out-Null; return $true } catch { return $false } }
 Titre "Le cerveau (LM Studio)"
 $lms = TrouverLms
+$appliOuverte = $false
 try {
+    # LM Studio installe mais jamais ouvert : son outil 'lms' n'existe pas encore, on l'ouvre une fois
+    if (-not (CerveauRepond) -and -not $lms) {
+        $appli = TrouverAppliLmStudio
+        if ($appli) {
+            Dire "  premier demarrage de LM Studio (tu peux reduire sa fenetre)..."
+            Start-Process -FilePath $appli -WindowStyle Minimized
+            $appliOuverte = $true
+            for ($i = 0; $i -lt 20 -and -not $lms; $i++) { Start-Sleep -Seconds 3; $lms = TrouverLms }
+        }
+    }
     if (-not (CerveauRepond) -and $lms) {
         Dire "  demarrage du serveur de LM Studio..."
-        Lancer $lms @("server", "start") 120 | Out-Null
+        $r = Lancer $lms @("server", "start") 120
+        if ($r.code -ne 0) {
+            # le serveur ne part pas seul : on ouvre le logiciel, puis on reessaie
+            $appli = TrouverAppliLmStudio
+            if ($appli) {
+                if (-not $appliOuverte) {
+                    Dire "  ouverture de LM Studio (tu peux reduire sa fenetre)..."
+                    Start-Process -FilePath $appli -WindowStyle Minimized
+                }
+                for ($i = 0; $i -lt 4 -and $r.code -ne 0; $i++) { Start-Sleep -Seconds 15; $r = Lancer $lms @("server", "start") 45 }
+            } else {
+                Dire "  ! Le serveur de LM Studio ne demarre pas et le logiciel est introuvable ici : ouvre LM Studio toi-meme (s'il n'est pas installe : lmstudio.ai, puis relance installation.bat)." "Yellow"
+            }
+        }
         # LM Studio reprend son dernier port : on s'aligne dessus si ce n'est pas celui du .env
         try {
             $s = (Lancer $lms @("server", "status", "--json") 30).sortie | ConvertFrom-Json

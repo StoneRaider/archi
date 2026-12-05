@@ -45,7 +45,7 @@ try { [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 
 # ---------------------------------------------------------------- versions (un seul endroit)
-$VERSION_ARCHI = "1.2"
+$VERSION_ARCHI = "1.2.1"
 $VERSION_N8N = "1.123.92"          # la serie 1.x, celle avec laquelle les workflows ont ete faits
 $VERSION_NODE = "22"               # Node.js LTS (n8n 1.x demande Node 20.19 a 24)
 # Les programmes telecharges : une version precise, et son empreinte SHA-256 verifiee avant usage.
@@ -72,7 +72,7 @@ $PROG = Join-Path $Destination "programmes"
 $TELE = Join-Path $Destination "telechargements"
 $ENVF = Join-Path $Destination ".env"
 $RAPPORT = New-Object System.Collections.Generic.List[string]
-$UA = @{ "User-Agent" = "Archi-installateur/1.2" }
+$UA = @{ "User-Agent" = "Archi-installateur/1.2.1" }
 $utf8 = New-Object System.Text.UTF8Encoding($false)
 
 . (Join-Path $PSScriptRoot "commun.ps1")   # Dire, Titre, PortLibre, ValeurEnv, ReglerEnv, ChargerEnv, Lancer, TrouverLms
@@ -413,25 +413,53 @@ if (-not $SansCerveau) {
     Titre "9. Le cerveau : LM Studio et ses modeles"
     try {
         $lms = TrouverLms
-        if (-not $lms) {
+        # le logiciel lui-meme, pas seulement son outil 'lms' : un lms.exe orphelin (ancienne installation)
+        # faisait croire LM Studio installe, puis le serveur et le modele echouaient
+        $appli = TrouverAppliLmStudio
+        $ouvert = $false
+        $r = $null
+        # logiciel hors des dossiers connus mais 'lms' qui marche : LM Studio est bien la, on n'installe rien
+        if (-not $appli -and $lms) {
+            $r = Lancer $lms @("server", "start") 60
+            if ($r.code -eq 0) { Noter "LM Studio deja la (hors des dossiers habituels)." }
+        }
+        if (-not $appli -and -not ($r -and $r.code -eq 0)) {
+            if ($lms) { Dire "  l'outil 'lms' est la, mais pas le logiciel LM Studio (reste d'une ancienne installation) : on l'installe" "Yellow" }
             if ($SansReseau) { throw "LM Studio n'est pas installe et le reseau est coupe (mode essai)" }
             if (-not (Get-Command winget -ErrorAction SilentlyContinue)) { throw "LM Studio n'est pas installe et winget est absent : installe LM Studio depuis lmstudio.ai, ouvre-le une fois, puis relance installation.bat" }
             Dire "  installation de LM Studio par winget (Windows peut demander ton accord)..."
             & winget install --id ElementLabs.LMStudio -e --silent --accept-package-agreements --accept-source-agreements | Out-Null
-            $exe = @((Join-Path $env:LOCALAPPDATA "Programs\LM Studio\LM Studio.exe"), "C:\Program Files\LM Studio\LM Studio.exe") | Where-Object { Test-Path $_ } | Select-Object -First 1
-            if (-not $exe) { throw "LM Studio ne s'est pas installe : installe-le depuis lmstudio.ai, ouvre-le une fois, puis relance installation.bat" }
+            $appli = TrouverAppliLmStudio
+            if (-not $appli) { throw "LM Studio introuvable apres winget : installe-le depuis lmstudio.ai, ouvre-le une fois, puis relance installation.bat" }
+            Noter "LM Studio installe."
+            # premier demarrage tout de suite : il prepare 'lms' et son serveur
             Dire "  premier demarrage de LM Studio (sa fenetre s'ouvre : laisse-la, tu peux la reduire)..."
-            Start-Process -FilePath $exe -WindowStyle Minimized
+            Start-Process -FilePath $appli -WindowStyle Minimized
+            $ouvert = $true
+            $r = $null
+        } elseif ($appli) { Noter "LM Studio deja la." }
+        if (-not $lms -and -not $ouvert) {
+            Dire "  premier demarrage de LM Studio (sa fenetre s'ouvre : laisse-la, tu peux la reduire)..."
+            Start-Process -FilePath $appli -WindowStyle Minimized
+            $ouvert = $true
+        }
+        if (-not $lms) {
             for ($i = 0; $i -lt 60 -and -not $lms; $i++) { Start-Sleep -Seconds 3; $lms = TrouverLms }
             if (-not $lms) { throw "LM Studio est installe mais son outil 'lms' n'est pas apparu : ouvre LM Studio une fois, puis relance installation.bat" }
-            Noter "LM Studio installe."
-        } else { Noter "LM Studio deja la." }
+        }
         # au tout premier lancement, LM Studio finit de se preparer : on reessaie un peu avant de le signaler
-        $r = Lancer $lms @("server", "start") 120
-        for ($i = 0; $i -lt 3 -and $r.code -ne 0; $i++) { Start-Sleep -Seconds 20; $r = Lancer $lms @("server", "start") 120 }
+        if (-not ($r -and $r.code -eq 0)) { $r = Lancer $lms @("server", "start") 60 }
+        if ($r.code -ne 0 -and -not $ouvert -and $appli) {
+            Dire "  le serveur ne demarre pas seul : ouverture de LM Studio (tu peux reduire sa fenetre)..."
+            Start-Process -FilePath $appli -WindowStyle Minimized
+            Start-Sleep -Seconds 15
+        }
+        for ($i = 0; $i -lt 3 -and $r.code -ne 0; $i++) { Start-Sleep -Seconds 20; $r = Lancer $lms @("server", "start") 60 }
         if ($r.code -ne 0) { Souci "Le serveur de LM Studio n'a pas demarre pendant l'installation : Archi le demarrera a son lancement (sinon : LM Studio, onglet Developer, demarrer le serveur)." }
         $la = ModelesLa $lms
         foreach ($role in @("cerveau", "vision")) {
+            # un seul modele pour penser et voir : ne pas le chercher (ni le signaler absent) deux fois
+            if ($role -eq "vision" -and $VISION -eq $MODELE) { $visionFinale = $modeleFinal; continue }
             $voulu = if ($role -eq "cerveau") { $MODELE } else { $VISION }
             $cle = CleDuModele $la $voulu
             if (-not $cle -and -not $SansModeles -and -not $SansReseau) {
@@ -559,6 +587,10 @@ if ($veutBoite) {
             if (-not $dockerExe) { throw "Docker Desktop ne s'est pas installe : installe-le depuis docker.com, puis relance installation.bat" }
             Noter "Docker Desktop installe."
         } else { Noter "Docker deja la." }
+        # juste apres l'installation, ce PowerShell a encore l'ancien PATH : docker compose ne trouvait pas
+        # docker-credential-desktop (meme dossier que docker.exe) et les conteneurs ne demarraient pas
+        $binDocker = Split-Path -Parent $dockerExe
+        if (($env:Path -split ";") -notcontains $binDocker) { $env:Path = "$binDocker;$env:Path" }
         $boite = Join-Path $Destination "boite_outils"
         $sources = Join-Path $boite "relais_cams\sources.json"
         if (-not (Test-Path $sources)) { Copy-Item (Join-Path $boite "relais_cams\sources.exemple.json") $sources -Force }

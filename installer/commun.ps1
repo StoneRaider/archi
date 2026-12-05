@@ -125,3 +125,25 @@ function TrouverLms {
     if ($cmd) { return $cmd.Source }
     return $null
 }
+
+# Le logiciel LM Studio lui-meme (il s'appelle Bionic depuis sa version 1.x), ou $null.
+# lms.exe seul ne suffit pas : une ancienne installation ou une desinstallation le laisse derriere elle,
+# et sans le logiciel, ni le serveur ni le telechargement des modeles ne marchent.
+function TrouverAppliLmStudio {
+    $noms = @("LM Studio.exe", "Bionic.exe")
+    $dossiers = @((Join-Path $env:LOCALAPPDATA "Programs\LM Studio"), (Join-Path $env:LOCALAPPDATA "Programs\Bionic"),
+        (Join-Path $env:ProgramFiles "LM Studio"), (Join-Path $env:ProgramFiles "Bionic"))
+    # installe ailleurs : le dossier de son desinstalleur, dans la liste des programmes de Windows
+    $cles = @("HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*", "HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*",
+        "HKLM:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*")
+    foreach ($e in @(Get-ItemProperty $cles -ErrorAction SilentlyContinue | Where-Object { $_.DisplayName -match '^(LM Studio|Bionic)\b' })) {
+        if ($e.InstallLocation) { $dossiers += $e.InstallLocation }
+        if ($e.UninstallString -match '^\s*"?([^"]+?\.exe)') { $dossiers += (Split-Path -Parent $Matches[1]) }
+    }
+    foreach ($d in $dossiers) {
+        foreach ($n in $noms) {
+            if ($d) { $c = Join-Path $d $n; if (Test-Path $c) { return $c } }
+        }
+    }
+    return $null
+}
